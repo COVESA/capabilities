@@ -55,6 +55,13 @@ VSS projection checked against the pinned standard.
 
 ### 2.2 HTTP routes (runnable example)
 
+The draft contract's `POST /capabilities/lighting/set` describes a single
+segment object with `zone`, `segment_id`, `foreground_intensity_pct`,
+`background_intensity_pct`, `foreground_color`, and `background_color`. Both
+intensities range from 0 to 100 percent. The runnable example below still
+implements the zone-level command and does not support segment or background
+control.
+
 | Route | Operation |
 |---|---|
 | `POST /vehicle/lighting/set` | `setInteriorLight`. `200` executed or vehicle-inhibited, `409` lost arbitration, `422` bad intensity/color, `400` malformed |

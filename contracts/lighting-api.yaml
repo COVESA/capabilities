@@ -28,9 +28,13 @@ paths:
   /capabilities/lighting/set:
     post:
       operationId: setInteriorLight
-      summary: Set a lighting zone's intensity and color
+      summary: Set lighting segments' foreground and background intensities and colors
       description: |
-        Runs the five-phase pipeline:
+        The request is a non-empty array of segment commands. The batch is
+        atomic: if any command fails, is rejected, or is inhibited, the entire
+        batch fails and none of its requested lighting changes take effect.
+
+        Runs the five-phase pipeline for the batch:
         1. ARBITRATE - priority-based, first-in-wins with pre-emption
         2. PRECONDITION CHECK - vehicle state (power, OTA)
         3. SAFETY CASE - voltage, intensity range, color format
@@ -41,16 +45,32 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SetInteriorLightCommand"
+              type: array
+              minItems: 1
+              items:
+                $ref: "#/components/schemas/SetLightingSegmentCommand"
+            example:
+              - zone: DRIVER_FRONT
+                segment_id: "zone-a"
+                foreground_intensity_pct: 75.0
+                background_intensity_pct: 35.0
+                foreground_color: "#FF6B6B"
+                background_color: "#3A1C2A"
+              - zone: DRIVER_FRONT
+                segment_id: "zone-b"
+                foreground_intensity_pct: 50.0
+                background_intensity_pct: 25.0
+                foreground_color: "#FFD166"
+                background_color: "#4D3B12"
       responses:
         "200":
-          description: Command executed, or inhibited by vehicle state (see status/reason)
+          description: Batch executed, or inhibited by vehicle state (see status/reason)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/LightingState"
         "400":
-          description: Malformed request (not a JSON object, unknown zone, or a self-asserted source)
+          description: Malformed request (not a non-empty array of command objects, unknown zone, or a self-asserted source)
         "409":
           description: Arbitration conflict - lighting held by a higher-priority source
           content:
@@ -58,7 +78,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/LightingState"
         "422":
-          description: Input validation failure (intensity out of range or malformed color)
+          description: Input validation failure (foreground or background intensity out of range or malformed color)
           content:
             application/json:
               schema:
@@ -115,6 +135,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LightingCapabilities"
+              example:
+                - zone: DRIVER_FRONT
+                  segment_id: "zone-a"
+                  foreground_colors: ["#FF6B6B", "#4ECDC4"]
+                  background_colours: ["#3A1C2A", "#123B3A"]
+                - zone: DRIVER_FRONT
+                  segment_id: "zone-b"
+                  foreground_colors: ["#FFD166", "#6C63FF"]
+                  background_colours: ["#4D3B12", "#211D55"]
+                - zone: PASSENGER_FRONT
+                  segment_id: "zone-a"
+                  foreground_colors: []
+                  background_colours: []
+                - zone: PASSENGER_FRONT
+                  segment_id: "zone-b"
+                  foreground_colors: []
+                  background_colours: []
+                - zone: DRIVER_REAR
+                  segment_id: "zone-a"
+                  foreground_colors: []
+                  background_colours: null
 
   /capabilities/lighting/state:
     get:
@@ -150,35 +191,52 @@ components:
 
     LightingSegment:
       type: object
-      required: [segment_id, color, background_color]
+      required: [segment_id, status, color, background_color, intensity_pct]
       additionalProperties: false
-      description: Each segment has a color and a background color.
+      description: Each segment has a status, intensity, color, and background color.
       properties:
         segment_id:
           type: string
+        status:
+          $ref: "#/components/schemas/LightingStatus"
+        intensity_pct:
+          type: number
+          minimum: 0.0
+          maximum: 100.0
+          description: Segment intensity from 0.0 (off) to 100.0 (full brightness)
+          x-unit: percent
+          x-range: [0.0, 100.0]
         color:
           $ref: "#/components/schemas/LightColor"
         background_color:
           $ref: "#/components/schemas/LightColorBackground"
 
     LightingCapabilities:
+      type: array
+      items:
+        $ref: "#/components/schemas/LightingSegmentCapabilities"
+
+    LightingSegmentCapabilities:
       type: object
-      required: [zones]
+      required: [zone, segment_id, foreground_colors, background_colours]
       additionalProperties: false
       properties:
-        zones:
-          type: object
-          required: [DRIVER_FRONT, PASSENGER_FRONT, DRIVER_REAR, PASSENGER_REAR]
-          additionalProperties: false
-          properties:
-            DRIVER_FRONT:
-              $ref: "#/components/schemas/LightingZoneSegments"
-            PASSENGER_FRONT:
-              $ref: "#/components/schemas/LightingZoneSegments"
-            DRIVER_REAR:
-              $ref: "#/components/schemas/LightingZoneSegments"
-            PASSENGER_REAR:
-              $ref: "#/components/schemas/LightingZoneSegments"
+        zone:
+          $ref: "#/components/schemas/LightingZone"
+        segment_id:
+          type: string
+        foreground_colors:
+          type: array
+          description: Predefined foreground colors; an empty array means all colors are supported.
+          items:
+            $ref: "#/components/schemas/LightColor"
+        background_colours:
+          type: [array, "null"]
+          description: >
+            Predefined background colors; an empty array means all colors are
+            supported, and null means the background color cannot be set.
+          items:
+            $ref: "#/components/schemas/LightColorBackground"
 
     LightingZoneSegments:
       type: array
@@ -197,6 +255,35 @@ components:
       pattern: "^#[0-9A-Fa-f]{6}$"
       description: RGB color as "#RRGGBB", the format VSS AmbientLight.Color declares.
       x-vss-path: "Vehicle.Cabin.Light.AmbientLight.Row1.DriverSide.Color"
+
+    SetLightingSegmentCommand:
+      type: object
+      required: [zone, segment_id, foreground_intensity_pct, background_intensity_pct, foreground_color, background_color]
+      additionalProperties: false
+      description: >
+        Command for one lighting segment. The request source is set by the
+        northbound adapter from the caller's verified role, not the payload.
+      properties:
+        zone:
+          $ref: "#/components/schemas/LightingZone"
+        segment_id:
+          type: string
+        foreground_intensity_pct:
+          type: number
+          minimum: 0.0
+          maximum: 100.0
+          description: "Foreground intensity: 0.0 = off, 100.0 = full brightness"
+          x-unit: percent
+        background_intensity_pct:
+          type: number
+          minimum: 0.0
+          maximum: 100.0
+          description: "Background intensity: 0.0 = off, 100.0 = full brightness"
+          x-unit: percent
+        foreground_color:
+          $ref: "#/components/schemas/LightColor"
+        background_color:
+          $ref: "#/components/schemas/LightColorBackground"
 
     SetInteriorLightCommand:
       type: object
