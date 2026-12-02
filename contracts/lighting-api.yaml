@@ -156,6 +156,12 @@ components:
       description: RGB color as "#RRGGBB", the format VSS AmbientLight.Color declares.
       x-vss-path: "Vehicle.Cabin.Light.AmbientLight.Row1.DriverSide.Color"
 
+    LightColorBackground:
+      type: string
+      pattern: "^#[0-9A-Fa-f]{6}$"
+      description: RGB color as "#RRGGBB", the format VSS AmbientLight.Color declares.
+      x-vss-path: "Vehicle.Cabin.Light.AmbientLight.Row1.DriverSide.Color"
+
     SetInteriorLightCommand:
       type: object
       required: [zone, intensity_pct]
