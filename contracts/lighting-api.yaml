@@ -136,6 +136,20 @@ components:
         DRIVER_REAR: "Vehicle.Cabin.Light.AmbientLight.Row2.DriverSide"
         PASSENGER_REAR: "Vehicle.Cabin.Light.AmbientLight.Row2.PassengerSide"
 
+    LightingSegment:
+      type: object
+      required: [segment_id, zone]
+      additionalProperties: false
+      description: A lighting zone has 1..n segments; each segment belongs to exactly one physical zone.
+      properties:
+        segment_id:
+          type: string
+        zone:
+          allOf:
+            - $ref: "#/components/schemas/LightingZone"
+            - not:
+                const: ALL
+
     LightColor:
       type: string
       pattern: "^#[0-9A-Fa-f]{6}$"
