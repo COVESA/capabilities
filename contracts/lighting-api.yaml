@@ -104,6 +104,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/LightingState"
 
+  /capabilities/lighting/capabilities:
+    get:
+      operationId: getLightCapabilities
+      summary: Get lighting capabilities
+      responses:
+        "200":
+          description: Lighting capability configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LightingCapabilities"
+
   /capabilities/lighting/state:
     get:
       operationId: getInteriorLightState
@@ -138,17 +150,41 @@ components:
 
     LightingSegment:
       type: object
-      required: [segment_id, zone]
+      required: [segment_id, color, background_color]
       additionalProperties: false
-      description: A lighting zone has 1..n segments; each segment belongs to exactly one physical zone.
+      description: Each segment has a color and a background color.
       properties:
         segment_id:
           type: string
-        zone:
-          allOf:
-            - $ref: "#/components/schemas/LightingZone"
-            - not:
-                const: ALL
+        color:
+          $ref: "#/components/schemas/LightColor"
+        background_color:
+          $ref: "#/components/schemas/LightColorBackground"
+
+    LightingCapabilities:
+      type: object
+      required: [zones]
+      additionalProperties: false
+      properties:
+        zones:
+          type: object
+          required: [DRIVER_FRONT, PASSENGER_FRONT, DRIVER_REAR, PASSENGER_REAR]
+          additionalProperties: false
+          properties:
+            DRIVER_FRONT:
+              $ref: "#/components/schemas/LightingZoneSegments"
+            PASSENGER_FRONT:
+              $ref: "#/components/schemas/LightingZoneSegments"
+            DRIVER_REAR:
+              $ref: "#/components/schemas/LightingZoneSegments"
+            PASSENGER_REAR:
+              $ref: "#/components/schemas/LightingZoneSegments"
+
+    LightingZoneSegments:
+      type: array
+      minItems: 1
+      items:
+        $ref: "#/components/schemas/LightingSegment"
 
     LightColor:
       type: string
